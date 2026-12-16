@@ -76,8 +76,8 @@ class GuardAccessibilityService : AccessibilityService() {
         isScreenOn = pm.isInteractive
 
         val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_USER_PRESENT)
         }
         registerReceiver(screenReceiver, filter)
@@ -86,19 +86,34 @@ class GuardAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
 
-        // --- 24/7 TYPING BLOCKER (Har app + keyboard) ---
-        if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
-            val typedText = event.text?.joinToString(" ") ?: ""
-            if (TypingGuard.containsBlockedContent(typedText)) {
-                clearInputNode(event.source)
-                performGlobalAction(GLOBAL_ACTION_HOME)
+        // 1. 24/7 TYPING BLOCKER (YouTube Search + Har App ke liye)
+        val type = event.eventType
+        if (type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
+            type == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED ||
+            type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        ) {
+            val sourceNode = event.source
+            if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
+                (sourceNode == null || !sourceNode.isEditable)
+            ) {
+                sourceNode?.recycle()
                 return
             }
+
+            val combinedText = extractTypedText(event, sourceNode)
+            if (TypingGuard.containsBlockedContent(combinedText)) {
+                clearInputNode(sourceNode)
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                sourceNode?.recycle()
+                return
+            }
+            sourceNode?.recycle()
             return
         }
 
-        // --- EXISTING 10 AM - 5 PM QUOTA + LOAN LOGIC ---
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        // 2. EXISTING 10 AM - 5 PM QUOTA + LOAN LOGIC
+        if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
 
         val pkg = event.packageName?.toString() ?: return
         if (pkg == "com.android.systemui" || pkg == "android") return
@@ -119,30 +134,44 @@ class GuardAccessibilityService : AccessibilityService() {
 
         currentTargetPackage = pkg
 
-        if (!isScreenOn || !timeQuotaManager.isActiveWindow()) {
-            stopTicker()
-            return
-        }
-
         if (timeQuotaManager.isBlocked()) {
             blockApp(pkg)
         } else {
-            startTicker()
+            if (isScreenOn && timeQuotaManager.isActiveWindow()) {
+                startTicker()
+            } else {
+                stopTicker()
+            }
         }
+    }
+
+    private fun extractTypedText(event: AccessibilityEvent, node: AccessibilityNodeInfo?): String {
+        val sb = StringBuilder()
+        event.text?.forEach { sb.append(it).append(' ') }
+        if (node != null) {
+            node.text?.let { sb.append(it).append(' ') }
+            node.contentDescription?.let { sb.append(it).append(' ') }
+            for (i in 0 until node.childCount) {
+                val child = node.getChild(i)
+                if (child != null) {
+                    if (child.isEditable || child.text != null) {
+                        child.text?.let { sb.append(it).append(' ') }
+                    }
+                    child.recycle()
+                }
+            }
+        }
+        return sb.toString()
     }
 
     private fun clearInputNode(node: AccessibilityNodeInfo?) {
         if (node == null) return
         try {
             val args = Bundle().apply {
-                putCharSequence(
-                    AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
-                    ""
-                )
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
             }
             node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-        } catch (_: Exception) {
-        }
+        } catch (_: Exception) { }
     }
 
     private fun startTicker() {
@@ -157,9 +186,10 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     private fun blockApp(pkg: String) {
-        currentTargetPackage = null
         stopTicker()
+        currentTargetPackage = null
         performGlobalAction(GLOBAL_ACTION_HOME)
+
         val lockIntent = Intent(this, LockActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -178,6 +208,6 @@ class GuardAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         super.onDestroy()
         stopTicker()
-        try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
+        try { unregisterReceiver(screenReceiver) } catch (_: Exception) { }
     }
 }
