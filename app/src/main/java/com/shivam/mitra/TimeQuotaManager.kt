@@ -12,34 +12,28 @@ class TimeQuotaManager(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val inMemoryUsed = mutableMapOf(
-        KEY_YT to -1L,
-        KEY_IG to -1L,
-        KEY_FB to -1L
-    )
-    private var ticksSinceFlush = 0
-
     companion object {
-        private const val PREFS_NAME = "mitra_quota_prefs"
+        private const val PREFS_NAME = "mitra_quota_prefs_v2"
         private const val KEY_DATE = "last_date"
-        private const val KEY_YT = "yt_sec"
-        private const val KEY_IG = "ig_sec"
-        private const val KEY_FB = "fb_sec"
+        private const val KEY_USED = "used_today"
+        private const val KEY_BASE_TODAY = "base_today"
+        private const val KEY_LOAN_GRANTED = "loan_granted_today"
+        private const val KEY_DEBT_OUT = "debt_outstanding"
 
-        const val QUOTA_SECONDS = 3600L
+        const val DAILY_BASE_SECONDS = 3600L
+        const val MAX_DEBT_SECONDS = 7200L
+        const val MAX_SINGLE_LOAN_MINUTES = 120
 
         const val PKG_YOUTUBE = "com.google.android.youtube"
         const val PKG_INSTAGRAM = "com.instagram.android"
         const val PKG_FACEBOOK = "com.facebook.katana"
         const val PKG_FACEBOOK_LITE = "com.facebook.lite"
 
-        fun getKeyForPackage(packageName: String?): String? {
-            return when (packageName) {
-                PKG_YOUTUBE -> KEY_YT
-                PKG_INSTAGRAM -> KEY_IG
-                PKG_FACEBOOK, PKG_FACEBOOK_LITE -> KEY_FB
-                else -> null
-            }
+        fun isTargetPackage(packageName: String?): Boolean {
+            return packageName == PKG_YOUTUBE ||
+                packageName == PKG_INSTAGRAM ||
+                packageName == PKG_FACEBOOK ||
+                packageName == PKG_FACEBOOK_LITE
         }
 
         fun getAppDisplayName(packageName: String?): String {
@@ -52,9 +46,12 @@ class TimeQuotaManager(context: Context) {
         }
     }
 
+    private fun todayString(): String =
+        SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+
     fun isActiveWindow(): Boolean {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        return hour in 10..16 // 10:00 AM to 04:59:59 PM
+        return hour in 10..16
     }
 
     fun getWindowStatusText(): String {
@@ -65,81 +62,139 @@ class TimeQuotaManager(context: Context) {
         }
     }
 
-    fun checkAndResetDaily() {
-        val today = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+    @Synchronized
+    fun ensureDailyRollover() {
+        val today = todayString()
         val savedDate = prefs.getString(KEY_DATE, "")
-        if (today != savedDate) {
-            prefs.edit()
-                .putString(KEY_DATE, today)
-                .putLong(KEY_YT, 0L)
-                .putLong(KEY_IG, 0L)
-                .putLong(KEY_FB, 0L)
-                .apply()
-            inMemoryUsed[KEY_YT] = 0L
-            inMemoryUsed[KEY_IG] = 0L
-            inMemoryUsed[KEY_FB] = 0L
-        }
+        if (savedDate == today) return
+        if (!isActiveWindow()) return
+
+        val previousDebtOut = prefs.getLong(KEY_DEBT_OUT, 0L)
+        val repay = minOf(previousDebtOut, DAILY_BASE_SECONDS)
+        val newDebtStart = previousDebtOut - repay
+        val newBaseToday = DAILY_BASE_SECONDS - repay
+
+        prefs.edit()
+            .putString(KEY_DATE, today)
+            .putLong(KEY_USED, 0L)
+            .putLong(KEY_BASE_TODAY, newBaseToday)
+            .putLong(KEY_LOAN_GRANTED, 0L)
+            .putLong(KEY_DEBT_OUT, newDebtStart)
+            .apply()
     }
 
     @Synchronized
-    fun getUsedSeconds(key: String): Long {
-        val mem = inMemoryUsed[key]
-        if (mem != null && mem >= 0L) return mem
-        val loaded = prefs.getLong(key, 0L)
-        inMemoryUsed[key] = loaded
-        return loaded
+    fun getBaseTodaySeconds(): Long {
+        ensureDailyRollover()
+        return prefs.getLong(KEY_BASE_TODAY, DAILY_BASE_SECONDS)
     }
 
     @Synchronized
-    fun getUsedSecondsForPackage(packageName: String?): Long {
-        val key = getKeyForPackage(packageName) ?: return 0L
-        return getUsedSeconds(key)
+    fun getUsedTodaySeconds(): Long {
+        ensureDailyRollover()
+        return prefs.getLong(KEY_USED, 0L)
     }
 
     @Synchronized
-    fun getRemainingSeconds(key: String): Long {
-        val used = getUsedSeconds(key)
-        return (QUOTA_SECONDS - used).coerceAtLeast(0L)
+    fun getLoanGrantedTodaySeconds(): Long {
+        ensureDailyRollover()
+        return prefs.getLong(KEY_LOAN_GRANTED, 0L)
     }
 
     @Synchronized
-    fun addSecond(packageName: String) {
-        checkAndResetDaily()
-        val key = getKeyForPackage(packageName) ?: return
-        val current = getUsedSeconds(key)
-        if (current >= QUOTA_SECONDS + 5) return
-        val updated = current + 1L
-        inMemoryUsed[key] = updated
-        ticksSinceFlush++
-        if (ticksSinceFlush >= 5) {
-            flush()
-        }
+    fun getLoanUsedTodaySeconds(): Long {
+        val base = getBaseTodaySeconds()
+        val used = getUsedTodaySeconds()
+        val granted = getLoanGrantedTodaySeconds()
+        return (used - base).coerceAtLeast(0L).coerceAtMost(granted)
     }
 
     @Synchronized
-    fun flush() {
-        val editor = prefs.edit()
-        for ((k, v) in inMemoryUsed) {
-            if (v >= 0L) {
-                editor.putLong(k, v)
-            }
-        }
-        editor.apply()
-        ticksSinceFlush = 0
+    fun getLoanRemainingTodaySeconds(): Long {
+        val granted = getLoanGrantedTodaySeconds()
+        val loanUsed = getLoanUsedTodaySeconds()
+        return (granted - loanUsed).coerceAtLeast(0L)
     }
 
     @Synchronized
-    fun isBlocked(packageName: String?): Boolean {
+    fun getDebtOutstandingSeconds(): Long {
+        ensureDailyRollover()
+        return prefs.getLong(KEY_DEBT_OUT, 0L)
+    }
+
+    @Synchronized
+    fun getBaseRemainingTodaySeconds(): Long {
+        val base = getBaseTodaySeconds()
+        val used = getUsedTodaySeconds()
+        return (base - used).coerceAtLeast(0L)
+    }
+
+    @Synchronized
+    fun getAvailableLoanSeconds(): Long {
+        ensureDailyRollover()
+        val debtOut = getDebtOutstandingSeconds()
+        val loanRemaining = getLoanRemainingTodaySeconds()
+        val potentialDebt = debtOut + loanRemaining
+        return (MAX_DEBT_SECONDS - potentialDebt).coerceAtLeast(0L)
+    }
+
+    @Synchronized
+    fun getAvailableLoanMinutes(): Int {
+        return (getAvailableLoanSeconds() / 60L).toInt()
+    }
+
+    @Synchronized
+    fun addSecond(): Boolean {
+        ensureDailyRollover()
         if (!isActiveWindow()) return false
-        val key = getKeyForPackage(packageName) ?: return false
-        return getUsedSeconds(key) >= QUOTA_SECONDS
+
+        val base = getBaseTodaySeconds()
+        val used = getUsedTodaySeconds()
+        val granted = getLoanGrantedTodaySeconds()
+        val debtOut = getDebtOutstandingSeconds()
+
+        if (used >= base + granted) return false
+
+        val newUsed = used + 1L
+        var newDebtOut = debtOut
+
+        val loanUsedBefore = (used - base).coerceAtLeast(0L).coerceAtMost(granted)
+        val loanUsedAfter = (newUsed - base).coerceAtLeast(0L).coerceAtMost(granted)
+        if (loanUsedAfter > loanUsedBefore) {
+            newDebtOut += (loanUsedAfter - loanUsedBefore)
+        }
+
+        prefs.edit()
+            .putLong(KEY_USED, newUsed)
+            .putLong(KEY_DEBT_OUT, newDebtOut)
+            .apply()
+        return true
     }
 
     @Synchronized
-    fun resetAllTimers() {
-        inMemoryUsed[KEY_YT] = 0L
-        inMemoryUsed[KEY_IG] = 0L
-        inMemoryUsed[KEY_FB] = 0L
-        flush()
+    fun isBlocked(): Boolean {
+        ensureDailyRollover()
+        if (!isActiveWindow()) return false
+        val base = getBaseTodaySeconds()
+        val granted = getLoanGrantedTodaySeconds()
+        val used = getUsedTodaySeconds()
+        return used >= base + granted
+    }
+
+    @Synchronized
+    fun requestLoan(minutes: Int): Boolean {
+        ensureDailyRollover()
+        if (!isActiveWindow()) return false
+        if (minutes < 1 || minutes > MAX_SINGLE_LOAN_MINUTES) return false
+
+        val requestedSeconds = minutes * 60L
+        val available = getAvailableLoanSeconds()
+        if (requestedSeconds > available) return false
+
+        val granted = getLoanGrantedTodaySeconds()
+        prefs.edit()
+            .putLong(KEY_LOAN_GRANTED, granted + requestedSeconds)
+            .apply()
+        return true
     }
 }

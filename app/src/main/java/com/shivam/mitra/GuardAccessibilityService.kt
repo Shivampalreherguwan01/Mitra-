@@ -24,14 +24,13 @@ class GuardAccessibilityService : AccessibilityService() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenOn = false
-                    timeQuotaManager.flush()
                     stopTicker()
                 }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                     isScreenOn = true
                     val pkg = currentTargetPackage
-                    if (pkg != null) {
-                        if (timeQuotaManager.isBlocked(pkg)) {
+                    if (pkg != null && TimeQuotaManager.isTargetPackage(pkg)) {
+                        if (timeQuotaManager.isBlocked()) {
                             blockApp(pkg)
                         } else if (timeQuotaManager.isActiveWindow()) {
                             startTicker()
@@ -46,19 +45,21 @@ class GuardAccessibilityService : AccessibilityService() {
         override fun run() {
             val pkg = currentTargetPackage
             if (pkg == null || !isScreenOn || !timeQuotaManager.isActiveWindow()) {
-                timeQuotaManager.flush()
+                stopTicker()
+                return
+            }
+            if (!TimeQuotaManager.isTargetPackage(pkg)) {
                 stopTicker()
                 return
             }
 
-            if (timeQuotaManager.isBlocked(pkg)) {
+            if (timeQuotaManager.isBlocked()) {
                 blockApp(pkg)
                 return
             }
 
-            timeQuotaManager.addSecond(pkg)
-
-            if (timeQuotaManager.isBlocked(pkg)) {
+            val allowed = timeQuotaManager.addSecond()
+            if (!allowed || timeQuotaManager.isBlocked()) {
                 blockApp(pkg)
                 return
             }
@@ -70,7 +71,7 @@ class GuardAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         timeQuotaManager = TimeQuotaManager(this)
-        timeQuotaManager.checkAndResetDaily()
+        timeQuotaManager.ensureDailyRollover()
 
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         isScreenOn = pm.isInteractive
@@ -89,28 +90,16 @@ class GuardAccessibilityService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         if (pkg == "com.android.systemui" || pkg == "android") return
 
-        timeQuotaManager.checkAndResetDaily()
+        timeQuotaManager.ensureDailyRollover()
 
         if (pkg == packageName) {
             currentTargetPackage = null
-            timeQuotaManager.flush()
             stopTicker()
             return
         }
 
-        if (pkg == currentTargetPackage) {
-            if (timeQuotaManager.isBlocked(pkg)) {
-                blockApp(pkg)
-            } else if (isScreenOn && timeQuotaManager.isActiveWindow() && !isTickerRunning) {
-                startTicker()
-            }
-            return
-        }
-
-        val targetKey = TimeQuotaManager.getKeyForPackage(pkg)
-        if (targetKey == null) {
+        if (!TimeQuotaManager.isTargetPackage(pkg)) {
             currentTargetPackage = null
-            timeQuotaManager.flush()
             stopTicker()
             return
         }
@@ -118,12 +107,11 @@ class GuardAccessibilityService : AccessibilityService() {
         currentTargetPackage = pkg
 
         if (!isScreenOn || !timeQuotaManager.isActiveWindow()) {
-            timeQuotaManager.flush()
             stopTicker()
             return
         }
 
-        if (timeQuotaManager.isBlocked(pkg)) {
+        if (timeQuotaManager.isBlocked()) {
             blockApp(pkg)
         } else {
             startTicker()
@@ -142,12 +130,9 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     private fun blockApp(pkg: String) {
-        timeQuotaManager.flush()
         currentTargetPackage = null
         stopTicker()
-
         performGlobalAction(GLOBAL_ACTION_HOME)
-
         val lockIntent = Intent(this, LockActivity::class.java).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -160,17 +145,12 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        timeQuotaManager.flush()
         stopTicker()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        timeQuotaManager.flush()
         stopTicker()
-        try {
-            unregisterReceiver(screenReceiver)
-        } catch (_: Exception) {
-        }
+        try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
     }
 }

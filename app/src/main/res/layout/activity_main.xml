@@ -7,8 +7,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:spacing="8dp">
+        android:orientation="vertical">
 
         <TextView
             android:layout_width="match_parent"
@@ -33,25 +32,61 @@
             android:paddingBottom="16dp" />
 
         <TextView
-            android:id="@+id/tvYtStatus"
+            android:id="@+id/tvUsageSummary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textSize="16sp"
             android:paddingBottom="6dp" />
 
         <TextView
-            android:id="@+id/tvIgStatus"
+            android:id="@+id/tvBaseRemaining"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textSize="16sp"
             android:paddingBottom="6dp" />
 
         <TextView
-            android:id="@+id/tvFbStatus"
+            android:id="@+id/tvLoanStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textSize="16sp"
-            android:paddingBottom="20dp" />
+            android:paddingBottom="6dp" />
+
+        <TextView
+            android:id="@+id/tvAvailableLoan"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="16sp"
+            android:paddingBottom="12dp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingBottom="8dp">
+
+            <EditText
+                android:id="@+id/etLoanMinutes"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:hint="1-120 min"
+                android:inputType="number"
+                android:maxLength="3" />
+
+            <Button
+                android:id="@+id/btnTakeLoan"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Loan Lein" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvLoanNote"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textSize="13sp"
+            android:paddingBottom="16dp" />
 
         <Button
             android:id="@+id/btnAccessibility"
@@ -64,12 +99,6 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="Auto-Launch / Battery Settings" />
-
-        <Button
-            android:id="@+id/btnResetTimers"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Aaj Ka Timer Reset Karein (Test)" />
 
     </LinearLayout>
 </ScrollView>

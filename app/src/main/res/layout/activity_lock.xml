@@ -11,7 +11,7 @@
         android:id="@+id/tvLockTitle"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Limit Reached!"
+        android:text="Quota Khatam!"
         android:textColor="#FFFFFF"
         android:textSize="26sp"
         android:textStyle="bold"
@@ -22,10 +22,43 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:gravity="center"
-        android:text="Aaj ka 1 ghanta poora ho gaya hai. Shaam 5:00 baje unlock hoga."
+        android:text="Loan lein ya 5:00 PM tak wait karein."
         android:textColor="#E5E7EB"
-        android:textSize="17sp"
+        android:textSize="16sp"
+        android:paddingBottom="12dp" />
+
+    <TextView
+        android:id="@+id/tvCountdown"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:textColor="#93C5FD"
+        android:textSize="18sp"
+        android:textStyle="bold"
         android:paddingBottom="24dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingBottom="12dp">
+
+        <EditText
+            android:id="@+id/etLockLoanMinutes"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="1-120 min"
+            android:inputType="number"
+            android:maxLength="3"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#9CA3AF" />
+
+        <Button
+            android:id="@+id/btnLockTakeLoan"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Loan Lein" />
+    </LinearLayout>
 
     <Button
         android:id="@+id/btnGoHome"

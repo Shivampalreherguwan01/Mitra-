@@ -1,5 +1,5 @@
 <resources>
     <string name="app_name">Mitra</string>
     <string name="accessibility_service_label">Mitra Focus Guard</string>
-    <string name="accessibility_service_description">Mitra YouTube, Instagram aur Facebook ke daily 60-minute quota ko track aur block karne ke liye window changes dekhta hai.</string>
+    <string name="accessibility_service_description">Mitra YouTube, Instagram aur Facebook ke total daily quota aur loan ko track aur block karne ke liye window changes dekhta hai.</string>
 </resources>

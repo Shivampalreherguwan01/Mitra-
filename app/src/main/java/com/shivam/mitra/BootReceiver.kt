@@ -7,8 +7,9 @@ import android.content.Intent
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action == Intent.ACTION_BOOT_COMPLETED) {
+            MitraForegroundService.start(context)
             val manager = TimeQuotaManager(context)
-            manager.checkAndResetDaily()
+            manager.ensureDailyRollover()
         }
     }
 }

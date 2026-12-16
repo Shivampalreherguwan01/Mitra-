@@ -8,7 +8,9 @@ import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
 import android.widget.Button
+import android.widget.EditText
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import java.util.Locale
 
@@ -19,9 +21,13 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var tvWindowStatus: TextView
     private lateinit var tvAccessibilityStatus: TextView
-    private lateinit var tvYtStatus: TextView
-    private lateinit var tvIgStatus: TextView
-    private lateinit var tvFbStatus: TextView
+    private lateinit var tvUsageSummary: TextView
+    private lateinit var tvBaseRemaining: TextView
+    private lateinit var tvLoanStatus: TextView
+    private lateinit var tvAvailableLoan: TextView
+    private lateinit var tvLoanNote: TextView
+    private lateinit var etLoanMinutes: EditText
+    private lateinit var btnTakeLoan: Button
 
     private val refreshRunnable = object : Runnable {
         override fun run() {
@@ -34,18 +40,23 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        MitraForegroundService.start(this)
+
         timeQuotaManager = TimeQuotaManager(this)
-        timeQuotaManager.checkAndResetDaily()
+        timeQuotaManager.ensureDailyRollover()
 
         tvWindowStatus = findViewById(R.id.tvWindowStatus)
         tvAccessibilityStatus = findViewById(R.id.tvAccessibilityStatus)
-        tvYtStatus = findViewById(R.id.tvYtStatus)
-        tvIgStatus = findViewById(R.id.tvIgStatus)
-        tvFbStatus = findViewById(R.id.tvFbStatus)
+        tvUsageSummary = findViewById(R.id.tvUsageSummary)
+        tvBaseRemaining = findViewById(R.id.tvBaseRemaining)
+        tvLoanStatus = findViewById(R.id.tvLoanStatus)
+        tvAvailableLoan = findViewById(R.id.tvAvailableLoan)
+        tvLoanNote = findViewById(R.id.tvLoanNote)
+        etLoanMinutes = findViewById(R.id.etLoanMinutes)
+        btnTakeLoan = findViewById(R.id.btnTakeLoan)
 
         val btnAccessibility = findViewById<Button>(R.id.btnAccessibility)
         val btnAppSettings = findViewById<Button>(R.id.btnAppSettings)
-        val btnResetTimers = findViewById<Button>(R.id.btnResetTimers)
 
         btnAccessibility.setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -58,15 +69,27 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
         }
 
-        btnResetTimers.setOnClickListener {
-            timeQuotaManager.resetAllTimers()
-            updateDashboard()
+        btnTakeLoan.setOnClickListener {
+            val text = etLoanMinutes.text.toString().trim()
+            val minutes = text.toIntOrNull()
+            if (minutes == null || minutes < 1 || minutes > TimeQuotaManager.MAX_SINGLE_LOAN_MINUTES) {
+                Toast.makeText(this, "Loan 1 se 120 minutes ke beech daalein", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val success = timeQuotaManager.requestLoan(minutes)
+            if (success) {
+                etLoanMinutes.setText("")
+                Toast.makeText(this, "$minutes minute loan mil gaya", Toast.LENGTH_SHORT).show()
+                updateDashboard()
+            } else {
+                Toast.makeText(this, "Loan nahi mila (window band ya limit cross)", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        timeQuotaManager.checkAndResetDaily()
+        timeQuotaManager.ensureDailyRollover()
         handler.post(refreshRunnable)
     }
 
@@ -76,29 +99,35 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateDashboard() {
+        timeQuotaManager.ensureDailyRollover()
+
         tvWindowStatus.text = timeQuotaManager.getWindowStatusText()
 
         val enabled = isAccessibilityServiceEnabled()
         tvAccessibilityStatus.text = if (enabled) {
-            "Accessibility Service: ON ✅"
+            "Accessibility Service: ON"
         } else {
-            "Accessibility Service: OFF ❌ (Permission On Karein)"
+            "Accessibility Service: OFF (Permission On Karein)"
         }
 
-        tvYtStatus.text = formatAppStatus("YouTube", "yt_sec")
-        tvIgStatus.text = formatAppStatus("Instagram", "ig_sec")
-        tvFbStatus.text = formatAppStatus("Facebook", "fb_sec")
-    }
+        val used = timeQuotaManager.getUsedTodaySeconds()
+        val baseRemaining = timeQuotaManager.getBaseRemainingTodaySeconds()
+        val loanRemaining = timeQuotaManager.getLoanRemainingTodaySeconds()
+        val debt = timeQuotaManager.getDebtOutstandingSeconds()
+        val availableLoanMin = timeQuotaManager.getAvailableLoanMinutes()
 
-    private fun formatAppStatus(name: String, key: String): String {
-        val used = timeQuotaManager.getUsedSeconds(key)
-        val remaining = timeQuotaManager.getRemainingSeconds(key)
-        val status = if (timeQuotaManager.isActiveWindow() && used >= TimeQuotaManager.QUOTA_SECONDS) {
-            "BLOCKED"
+        tvUsageSummary.text = "Total Used Today (YT+IG+FB): ${formatTime(used)}"
+        tvBaseRemaining.text = "Aaj ka Base Quota Bacha: ${formatTime(baseRemaining)}"
+        tvLoanStatus.text = "Loan Credit Bacha: ${formatTime(loanRemaining)} | Loan Bakaya: ${formatTime(debt)}"
+        tvAvailableLoan.text = "Aaj Aur Loan Le Sakte Hain: $availableLoanMin minutes (max 120)"
+
+        tvLoanNote.text = if (timeQuotaManager.isActiveWindow()) {
+            "Loan sirf 10 AM – 5 PM ke beech milega. Unused loan next day add nahi hoga. Agle din base 60 min se loan automatic cut hoga."
         } else {
-            "Allowed"
+            "Abhi Off Window hai (5 PM – 10 AM). Loan nahi milega. 10 AM ke baad rollover hoga."
         }
-        return "$name: Used ${formatTime(used)} | Remaining ${formatTime(remaining)} [$status]"
+
+        btnTakeLoan.isEnabled = timeQuotaManager.isActiveWindow() && availableLoanMin >= 1
     }
 
     private fun formatTime(seconds: Long): String {
