@@ -11,8 +11,27 @@ android {
         applicationId = "com.shivam.mitra"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
+    }
+
+    signingConfigs {
+        create("fixed") {
+            storeFile = file("mitra-release.jks")
+            storePassword = "mitra12345"
+            keyAlias = "mitra"
+            keyPassword = "mitra12345"
+        }
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("fixed")
+        }
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("fixed")
+            isMinifyEnabled = false
+        }
     }
 
     compileOptions {
