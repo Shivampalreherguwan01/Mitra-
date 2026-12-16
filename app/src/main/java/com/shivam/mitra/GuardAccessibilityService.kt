@@ -5,10 +5,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 
 class GuardAccessibilityService : AccessibilityService() {
 
@@ -52,18 +54,15 @@ class GuardAccessibilityService : AccessibilityService() {
                 stopTicker()
                 return
             }
-
             if (timeQuotaManager.isBlocked()) {
                 blockApp(pkg)
                 return
             }
-
             val allowed = timeQuotaManager.addSecond()
             if (!allowed || timeQuotaManager.isBlocked()) {
                 blockApp(pkg)
                 return
             }
-
             handler.postDelayed(this, 1000L)
         }
     }
@@ -85,7 +84,21 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        if (event == null) return
+
+        // --- 24/7 TYPING BLOCKER (Har app + keyboard) ---
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+            val typedText = event.text?.joinToString(" ") ?: ""
+            if (TypingGuard.containsBlockedContent(typedText)) {
+                clearInputNode(event.source)
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                return
+            }
+            return
+        }
+
+        // --- EXISTING 10 AM - 5 PM QUOTA + LOAN LOGIC ---
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
 
         val pkg = event.packageName?.toString() ?: return
         if (pkg == "com.android.systemui" || pkg == "android") return
@@ -115,6 +128,20 @@ class GuardAccessibilityService : AccessibilityService() {
             blockApp(pkg)
         } else {
             startTicker()
+        }
+    }
+
+    private fun clearInputNode(node: AccessibilityNodeInfo?) {
+        if (node == null) return
+        try {
+            val args = Bundle().apply {
+                putCharSequence(
+                    AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,
+                    ""
+                )
+            }
+            node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        } catch (_: Exception) {
         }
     }
 

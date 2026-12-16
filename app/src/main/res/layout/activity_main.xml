@@ -1,104 +1,370 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="16dp">
+    android:fillViewport="true"
+    android:background="@drawable/bg_screen">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:padding="18dp">
 
-        <TextView
+        <!-- BRAND HEADER -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Mitra — FocusGuard Dashboard"
-            android:textSize="22sp"
-            android:textStyle="bold"
-            android:paddingBottom="12dp" />
+            android:gravity="center_vertical"
+            android:paddingTop="12dp"
+            android:paddingBottom="20dp">
 
-        <TextView
-            android:id="@+id/tvWindowStatus"
+            <TextView
+                android:layout_width="58dp"
+                android:layout_height="58dp"
+                android:gravity="center"
+                android:text="*"
+                android:textColor="#35C8FF"
+                android:textSize="44sp" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingStart="10dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Mitra"
+                    android:textColor="@color/mitra_text"
+                    android:textSize="34sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="FOCUSGUARD"
+                    android:textColor="@color/mitra_cyan"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.12" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvAppState"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card_green"
+                android:paddingHorizontal="13dp"
+                android:paddingVertical="8dp"
+                android:text="Active"
+                android:textColor="@color/mitra_text"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- AUTOMATIC WINDOW STATUS: NO SWITCH -->
+        <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="16sp"
-            android:paddingBottom="8dp" />
+            android:layout_marginBottom="14dp"
+            app:cardBackgroundColor="#071B3A"
+            app:cardCornerRadius="24dp"
+            app:strokeColor="#00D69A"
+            app:strokeWidth="2dp"
+            app:cardElevation="5dp">
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="PAPA-SAFE WINDOW"
+                    android:textColor="#8FFFE0"
+                    android:textSize="13sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.08" />
+
+                <TextView
+                    android:id="@+id/tvWindowStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="05:00 PM - 10:00 AM"
+                    android:textColor="@color/mitra_text"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvWindowDescription"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Schedule automatic hai • Manual ON/OFF nahi"
+                    android:textColor="@color/mitra_muted"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- ACCESSIBILITY STATUS -->
         <TextView
             android:id="@+id/tvAccessibilityStatus"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="15sp"
-            android:paddingBottom="16dp" />
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_card"
+            android:padding="14dp"
+            android:text="● Accessibility Service: ON"
+            android:textColor="@color/mitra_text"
+            android:textSize="14sp" />
 
-        <TextView
-            android:id="@+id/tvUsageSummary"
+        <!-- USAGE CARD -->
+        <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="16sp"
-            android:paddingBottom="6dp" />
+            android:layout_marginBottom="14dp"
+            app:cardBackgroundColor="#101C4A"
+            app:cardCornerRadius="22dp"
+            app:strokeColor="#384A9A"
+            app:strokeWidth="1dp"
+            app:cardElevation="3dp">
 
-        <TextView
-            android:id="@+id/tvBaseRemaining"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textSize="16sp"
-            android:paddingBottom="6dp" />
-
-        <TextView
-            android:id="@+id/tvLoanStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textSize="16sp"
-            android:paddingBottom="6dp" />
-
-        <TextView
-            android:id="@+id/tvAvailableLoan"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textSize="16sp"
-            android:paddingBottom="12dp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:paddingBottom="8dp">
-
-            <EditText
-                android:id="@+id/etLoanMinutes"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:hint="1-120 min"
-                android:inputType="number"
-                android:maxLength="3" />
+                android:orientation="vertical"
+                android:padding="18dp">
 
-            <Button
-                android:id="@+id/btnTakeLoan"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Loan Lein" />
-        </LinearLayout>
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="● TOTAL USED TODAY"
+                    android:textColor="#BCC8FF"
+                    android:textStyle="bold"
+                    android:textSize="13sp" />
 
-        <TextView
-            android:id="@+id/tvLoanNote"
+                <TextView
+                    android:id="@+id/tvUsageSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="00m 00s"
+                    android:textColor="@color/mitra_text"
+                    android:textSize="28sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="YouTube + Instagram + Facebook"
+                    android:textColor="@color/mitra_muted"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- BASE QUOTA -->
+        <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textSize="13sp"
-            android:paddingBottom="16dp" />
+            android:layout_marginBottom="14dp"
+            app:cardBackgroundColor="#0A2454"
+            app:cardCornerRadius="22dp"
+            app:strokeColor="#087BFF"
+            app:strokeWidth="1dp"
+            app:cardElevation="3dp">
 
-        <Button
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="■ TODAY'S BASE QUOTA LEFT"
+                    android:textColor="#63D9FF"
+                    android:textStyle="bold"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/tvBaseRemaining"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="60m 00s"
+                    android:textColor="@color/mitra_text"
+                    android:textSize="27sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- LOAN CREDIT AND DEBT -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            app:cardBackgroundColor="#20194F"
+            app:cardCornerRadius="22dp"
+            app:strokeColor="#7A4AD8"
+            app:strokeWidth="1dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="18dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="LOAN CREDIT / LOAN BAKAYA"
+                    android:textColor="#FFD36B"
+                    android:textStyle="bold"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/tvLoanStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="9dp"
+                    android:text="Credit: 00m 00s | Bakaya: 00m 00s"
+                    android:textColor="@color/mitra_text"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvAvailableLoan"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Aaj aur loan: 120 minutes (max 120)"
+                    android:textColor="@color/mitra_muted"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- LOAN ENTRY -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            app:cardBackgroundColor="#111A50"
+            app:cardCornerRadius="22dp"
+            app:strokeColor="#773BEB"
+            app:strokeWidth="1dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="□ LOAN MINUTES"
+                    android:textColor="#D2B4FF"
+                    android:textStyle="bold"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="8dp">
+
+                    <EditText
+                        android:id="@+id/etLoanMinutes"
+                        android:layout_width="0dp"
+                        android:layout_height="52dp"
+                        android:layout_weight="1"
+                        android:hint="1-120 min"
+                        android:inputType="number"
+                        android:maxLength="3"
+                        android:textColor="@color/mitra_text"
+                        android:textColorHint="#8797C5"
+                        android:backgroundTint="#A45BFF"
+                        android:padding="10dp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnTakeLoan"
+                        android:layout_width="wrap_content"
+                        android:layout_height="52dp"
+                        android:layout_marginStart="10dp"
+                        android:text="> LOAN LEIN"
+                        android:textStyle="bold"
+                        android:textColor="@android:color/white"
+                        app:backgroundTint="#7628F5"
+                        app:cornerRadius="24dp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tvLoanNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Loan window aur rollover ki jankari yahan dikhegi."
+                    android:textColor="@color/mitra_muted"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- PERMISSION / BATTERY / DEVICE ADMIN ACTIONS -->
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnAccessibility"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Accessibility Permission On Karein" />
+            android:layout_height="60dp"
+            android:layout_marginBottom="12dp"
+            android:text="ACCESSIBILITY PERMISSION >"
+            android:textStyle="bold"
+            android:textColor="@android:color/white"
+            app:backgroundTint="#087BFF"
+            app:cornerRadius="26dp" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/btnAppSettings"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Auto-Launch / Battery Settings" />
+            android:layout_height="58dp"
+            android:layout_marginBottom="12dp"
+            android:text="AUTO-LAUNCH / BATTERY SETTINGS >"
+            android:textStyle="bold"
+            android:textColor="@color/mitra_text"
+            app:backgroundTint="#09243B"
+            app:strokeColor="#00D7C8"
+            app:strokeWidth="2dp"
+            app:cornerRadius="26dp" />
 
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnDeviceAdmin"
+            android:layout_width="match_parent"
+            android:layout_height="58dp"
+            android:layout_marginBottom="12dp"
+            android:text="DEVICE ADMIN PROTECTION >"
+            android:textStyle="bold"
+            android:textColor="@color/mitra_text"
+            app:backgroundTint="#09243B"
+            app:strokeColor="#792BFF"
+            app:strokeWidth="2dp"
+            app:cornerRadius="26dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:layout_marginTop="24dp"
+            android:layout_marginBottom="18dp"
+            android:text="STAY FOCUSED • BE PRODUCTIVE"
+            android:textColor="#A8C9FF"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.08" />
     </LinearLayout>
 </ScrollView>

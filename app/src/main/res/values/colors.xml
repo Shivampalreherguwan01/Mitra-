@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mitra_bg">#050B24</color>
+    <color name="mitra_navy">#07143B</color>
+    <color name="mitra_blue">#087BFF</color>
+    <color name="mitra_cyan">#00D7F5</color>
+    <color name="mitra_purple">#792BFF</color>
+    <color name="mitra_green">#00D68F</color>
+    <color name="mitra_text">#F5F7FF</color>
+    <color name="mitra_muted">#B9C7E8</color>
+    <color name="mitra_card">#101C4A</color>
+</resources>

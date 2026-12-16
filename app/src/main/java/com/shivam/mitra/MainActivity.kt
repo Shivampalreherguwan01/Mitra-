@@ -1,5 +1,8 @@
 package com.shivam.mitra
 
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -20,6 +23,8 @@ class MainActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
 
     private lateinit var tvWindowStatus: TextView
+    private lateinit var tvWindowDescription: TextView
+    private lateinit var tvAppState: TextView
     private lateinit var tvAccessibilityStatus: TextView
     private lateinit var tvUsageSummary: TextView
     private lateinit var tvBaseRemaining: TextView
@@ -28,6 +33,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvLoanNote: TextView
     private lateinit var etLoanMinutes: EditText
     private lateinit var btnTakeLoan: Button
+    private lateinit var btnDeviceAdmin: Button
 
     private val refreshRunnable = object : Runnable {
         override fun run() {
@@ -46,6 +52,8 @@ class MainActivity : AppCompatActivity() {
         timeQuotaManager.ensureDailyRollover()
 
         tvWindowStatus = findViewById(R.id.tvWindowStatus)
+        tvWindowDescription = findViewById(R.id.tvWindowDescription)
+        tvAppState = findViewById(R.id.tvAppState)
         tvAccessibilityStatus = findViewById(R.id.tvAccessibilityStatus)
         tvUsageSummary = findViewById(R.id.tvUsageSummary)
         tvBaseRemaining = findViewById(R.id.tvBaseRemaining)
@@ -54,6 +62,7 @@ class MainActivity : AppCompatActivity() {
         tvLoanNote = findViewById(R.id.tvLoanNote)
         etLoanMinutes = findViewById(R.id.etLoanMinutes)
         btnTakeLoan = findViewById(R.id.btnTakeLoan)
+        btnDeviceAdmin = findViewById(R.id.btnDeviceAdmin)
 
         val btnAccessibility = findViewById<Button>(R.id.btnAccessibility)
         val btnAppSettings = findViewById<Button>(R.id.btnAppSettings)
@@ -67,6 +76,23 @@ class MainActivity : AppCompatActivity() {
                 data = Uri.fromParts("package", packageName, null)
             }
             startActivity(intent)
+        }
+
+        btnDeviceAdmin.setOnClickListener {
+            val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+            val adminComponent = ComponentName(this, MitraDeviceAdminReceiver::class.java)
+            if (!dpm.isAdminActive(adminComponent)) {
+                val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                    putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                    putExtra(
+                        DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                        "Mitra ko uninstall hone se bachane ke liye Device Admin on karein."
+                    )
+                }
+                startActivity(intent)
+            } else {
+                Toast.makeText(this, "Device Admin already ON hai", Toast.LENGTH_SHORT).show()
+            }
         }
 
         btnTakeLoan.setOnClickListener {
@@ -102,13 +128,16 @@ class MainActivity : AppCompatActivity() {
         timeQuotaManager.ensureDailyRollover()
 
         tvWindowStatus.text = timeQuotaManager.getWindowStatusText()
+        tvWindowDescription.text = "Schedule automatic hai • Manual ON/OFF nahi"
 
         val enabled = isAccessibilityServiceEnabled()
         tvAccessibilityStatus.text = if (enabled) {
-            "Accessibility Service: ON"
+            "● Accessibility Service: ON"
         } else {
-            "Accessibility Service: OFF (Permission On Karein)"
+            "● Accessibility Service: OFF - Permission required"
         }
+
+        tvAppState.text = if (enabled) "● Active" else "● Needs setup"
 
         val used = timeQuotaManager.getUsedTodaySeconds()
         val baseRemaining = timeQuotaManager.getBaseRemainingTodaySeconds()
@@ -116,18 +145,27 @@ class MainActivity : AppCompatActivity() {
         val debt = timeQuotaManager.getDebtOutstandingSeconds()
         val availableLoanMin = timeQuotaManager.getAvailableLoanMinutes()
 
-        tvUsageSummary.text = "Total Used Today (YT+IG+FB): ${formatTime(used)}"
-        tvBaseRemaining.text = "Aaj ka Base Quota Bacha: ${formatTime(baseRemaining)}"
-        tvLoanStatus.text = "Loan Credit Bacha: ${formatTime(loanRemaining)} | Loan Bakaya: ${formatTime(debt)}"
-        tvAvailableLoan.text = "Aaj Aur Loan Le Sakte Hain: $availableLoanMin minutes (max 120)"
+        tvUsageSummary.text = formatTime(used)
+        tvBaseRemaining.text = formatTime(baseRemaining)
+        tvLoanStatus.text = "Credit: ${formatTime(loanRemaining)} | Bakaya: ${formatTime(debt)}"
+        tvAvailableLoan.text = "Aaj aur loan: $availableLoanMin minutes (max 120)"
 
         tvLoanNote.text = if (timeQuotaManager.isActiveWindow()) {
-            "Loan sirf 10 AM – 5 PM ke beech milega. Unused loan next day add nahi hoga. Agle din base 60 min se loan automatic cut hoga."
+            "Loan window active hai (10 AM - 5 PM). Unused loan next day carry forward nahi hoga."
         } else {
-            "Abhi Off Window hai (5 PM – 10 AM). Loan nahi milega. 10 AM ke baad rollover hoga."
+            "Abhi Papa-Safe Window hai (5 PM - 10 AM). Loan available nahi hai. 10 AM ke baad window automatic open hogi."
         }
 
         btnTakeLoan.isEnabled = timeQuotaManager.isActiveWindow() && availableLoanMin >= 1
+
+        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
+        val adminComponent = ComponentName(this, MitraDeviceAdminReceiver::class.java)
+        val isAdmin = dpm.isAdminActive(adminComponent)
+        btnDeviceAdmin.text = if (isAdmin) {
+            "DEVICE ADMIN: ON ✓"
+        } else {
+            "DEVICE ADMIN: OFF (Tap to Enable)"
+        }
     }
 
     private fun formatTime(seconds: Long): String {
