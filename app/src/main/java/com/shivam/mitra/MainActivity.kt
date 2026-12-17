@@ -185,7 +185,6 @@ class MainActivity : AppCompatActivity() {
             "● Accessibility Service: OFF - Permission required"
         }
 
-        // Permission milne par Accessibility button gayab
         btnAccessibility.visibility = if (enabled) View.GONE else View.VISIBLE
 
         tvAppState.text = if (enabled) "● Active" else "● Needs setup"

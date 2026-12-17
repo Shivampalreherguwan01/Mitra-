@@ -102,7 +102,7 @@ class GuardAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 1. 24/7 TYPING BLOCKER (YouTube Search + Har App)
+        // 1. 24/7 TYPING BLOCKER
         if (type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
             type == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED ||
             type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
