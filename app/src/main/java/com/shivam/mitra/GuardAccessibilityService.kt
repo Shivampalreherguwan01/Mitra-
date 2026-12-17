@@ -27,6 +27,7 @@ class GuardAccessibilityService : AccessibilityService() {
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenOn = false
                     stopTicker()
+                    if (::timeQuotaManager.isInitialized) timeQuotaManager.flushBackup()
                 }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
                     isScreenOn = true
@@ -85,9 +86,23 @@ class GuardAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        if (!::timeQuotaManager.isInitialized) {
+            timeQuotaManager = TimeQuotaManager(this)
+        }
 
-        // 1. 24/7 TYPING BLOCKER (YouTube Search + Har App ke liye)
         val type = event.eventType
+        val pkg = event.packageName?.toString() ?: ""
+
+        // 0. ANTI-BYPASS SETTINGS GUARD (10 AM - 5 PM)
+        if (pkg == "com.android.settings" && timeQuotaManager.isActiveWindow()) {
+            if (isMitraDangerSettingsScreen()) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                return
+            }
+        }
+
+        // 1. 24/7 TYPING BLOCKER (YouTube Search + Har App)
         if (type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
             type == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED ||
             type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
@@ -96,7 +111,6 @@ class GuardAccessibilityService : AccessibilityService() {
             if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED &&
                 (sourceNode == null || !sourceNode.isEditable)
             ) {
-                sourceNode?.recycle()
                 return
             }
 
@@ -105,17 +119,14 @@ class GuardAccessibilityService : AccessibilityService() {
                 clearInputNode(sourceNode)
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 performGlobalAction(GLOBAL_ACTION_HOME)
-                sourceNode?.recycle()
                 return
             }
-            sourceNode?.recycle()
             return
         }
 
-        // 2. EXISTING 10 AM - 5 PM QUOTA + LOAN LOGIC
+        // 2. QUOTA + LOAN LOGIC
         if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
 
-        val pkg = event.packageName?.toString() ?: return
         if (pkg == "com.android.systemui" || pkg == "android") return
 
         timeQuotaManager.ensureDailyRollover()
@@ -142,6 +153,25 @@ class GuardAccessibilityService : AccessibilityService() {
             } else {
                 stopTicker()
             }
+        }
+    }
+
+    private fun isMitraDangerSettingsScreen(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        return try {
+            val hasMitra = root.findAccessibilityNodeInfosByText("Mitra").isNotEmpty() ||
+                root.findAccessibilityNodeInfosByText("मित्र").isNotEmpty()
+            if (!hasMitra) return false
+            val dangerKeywords = listOf(
+                "Clear data", "Clear storage", "Storage usage", "Force stop",
+                "Uninstall", "Use service", "Deactivate", "Remove admin",
+                "डेटा साफ़ करें", "स्टोरेज", "बलपूर्वक रोकें"
+            )
+            dangerKeywords.any { keyword ->
+                root.findAccessibilityNodeInfosByText(keyword).isNotEmpty()
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 
@@ -208,6 +238,7 @@ class GuardAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         super.onDestroy()
         stopTicker()
+        if (::timeQuotaManager.isInitialized) timeQuotaManager.flushBackup()
         try { unregisterReceiver(screenReceiver) } catch (_: Exception) { }
     }
 }

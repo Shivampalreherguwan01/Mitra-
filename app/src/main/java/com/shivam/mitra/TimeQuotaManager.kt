@@ -2,6 +2,8 @@ package com.shivam.mitra
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Environment
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -11,6 +13,8 @@ class TimeQuotaManager(context: Context) {
 
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private var lastBackupSaveMs = 0L
 
     companion object {
         private const val PREFS_NAME = "mitra_quota_prefs_v2"
@@ -46,8 +50,93 @@ class TimeQuotaManager(context: Context) {
         }
     }
 
+    init {
+        restoreFromBackupIfCleared()
+    }
+
+    private fun getBackupFile(): File? {
+        return try {
+            val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+            if (!docs.exists()) docs.mkdirs()
+            File(docs, ".mitra_state.dat")
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    @Synchronized
+    private fun restoreFromBackupIfCleared() {
+        val currentDate = prefs.getString(KEY_DATE, "") ?: ""
+        val currentUsed = prefs.getLong(KEY_USED, 0L)
+        val currentDebt = prefs.getLong(KEY_DEBT_OUT, 0L)
+        val currentLoan = prefs.getLong(KEY_LOAN_GRANTED, 0L)
+
+        if (currentDate.isNotEmpty() && (currentUsed > 0L || currentDebt > 0L || currentLoan > 0L)) {
+            return
+        }
+
+        try {
+            val file = getBackupFile() ?: return
+            if (!file.exists()) return
+            val parts = file.readText().trim().split("|")
+            if (parts.size != 5) return
+
+            val bDate = parts[0]
+            val bUsed = parts[1].toLongOrNull() ?: 0L
+            val bBase = parts[2].toLongOrNull() ?: DAILY_BASE_SECONDS
+            val bLoan = parts[3].toLongOrNull() ?: 0L
+            val bDebt = parts[4].toLongOrNull() ?: 0L
+
+            if (bDate.isNotEmpty() && (bUsed > currentUsed || bDebt > currentDebt || bLoan > currentLoan || currentDate.isEmpty())) {
+                prefs.edit()
+                    .putString(KEY_DATE, bDate)
+                    .putLong(KEY_USED, bUsed)
+                    .putLong(KEY_BASE_TODAY, bBase)
+                    .putLong(KEY_LOAN_GRANTED, bLoan)
+                    .putLong(KEY_DEBT_OUT, bDebt)
+                    .apply()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    @Synchronized
+    private fun saveBackupState(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastBackupSaveMs < 3000L) return
+        lastBackupSaveMs = now
+        try {
+            val file = getBackupFile() ?: return
+            val d = prefs.getString(KEY_DATE, "") ?: ""
+            val u = prefs.getLong(KEY_USED, 0L)
+            val b = prefs.getLong(KEY_BASE_TODAY, DAILY_BASE_SECONDS)
+            val l = prefs.getLong(KEY_LOAN_GRANTED, 0L)
+            val debt = prefs.getLong(KEY_DEBT_OUT, 0L)
+            file.writeText("$d|$u|$b|$l|$debt")
+        } catch (_: Exception) {
+        }
+    }
+
+    @Synchronized
+    fun flushBackup() {
+        saveBackupState(true)
+    }
+
     private fun todayString(): String =
         SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+
+    private fun daysBetween(savedDate: String, todayDate: String): Int {
+        return try {
+            val sdf = SimpleDateFormat("yyyyMMdd", Locale.US)
+            val d1 = sdf.parse(savedDate) ?: return 1
+            val d2 = sdf.parse(todayDate) ?: return 1
+            val diff = d2.time - d1.time
+            val days = (diff / (24 * 60 * 60 * 1000L)).toInt()
+            days.coerceAtLeast(1)
+        } catch (_: Exception) {
+            1
+        }
+    }
 
     fun isActiveWindow(): Boolean {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -56,23 +145,40 @@ class TimeQuotaManager(context: Context) {
 
     fun getWindowStatusText(): String {
         return if (isActiveWindow()) {
-            "Active Window (10:00 AM – 05:00 PM) — Monitoring ON"
+            "Active Window (10:00 AM - 05:00 PM) - Monitoring ON"
         } else {
-            "Off / Papa-Safe Window (05:00 PM – 10:00 AM) — Free"
+            "Off / Papa-Safe Window (05:00 PM - 10:00 AM) - Free"
         }
     }
 
     @Synchronized
     fun ensureDailyRollover() {
+        restoreFromBackupIfCleared()
         val today = todayString()
-        val savedDate = prefs.getString(KEY_DATE, "")
+        val savedDate = prefs.getString(KEY_DATE, "") ?: ""
         if (savedDate == today) return
         if (!isActiveWindow()) return
 
         val previousDebtOut = prefs.getLong(KEY_DEBT_OUT, 0L)
-        val repay = minOf(previousDebtOut, DAILY_BASE_SECONDS)
-        val newDebtStart = previousDebtOut - repay
-        val newBaseToday = DAILY_BASE_SECONDS - repay
+
+        if (savedDate.isEmpty()) {
+            prefs.edit()
+                .putString(KEY_DATE, today)
+                .putLong(KEY_USED, 0L)
+                .putLong(KEY_BASE_TODAY, DAILY_BASE_SECONDS)
+                .putLong(KEY_LOAN_GRANTED, 0L)
+                .putLong(KEY_DEBT_OUT, 0L)
+                .apply()
+            saveBackupState(true)
+            return
+        }
+
+        val elapsedDays = daysBetween(savedDate, today)
+        val repayFromMissedDays = minOf(previousDebtOut, (elapsedDays - 1).toLong() * DAILY_BASE_SECONDS)
+        val debtBeforeToday = previousDebtOut - repayFromMissedDays
+        val repayToday = minOf(debtBeforeToday, DAILY_BASE_SECONDS)
+        val newDebtStart = debtBeforeToday - repayToday
+        val newBaseToday = DAILY_BASE_SECONDS - repayToday
 
         prefs.edit()
             .putString(KEY_DATE, today)
@@ -81,6 +187,7 @@ class TimeQuotaManager(context: Context) {
             .putLong(KEY_LOAN_GRANTED, 0L)
             .putLong(KEY_DEBT_OUT, newDebtStart)
             .apply()
+        saveBackupState(true)
     }
 
     @Synchronized
@@ -139,9 +246,7 @@ class TimeQuotaManager(context: Context) {
     }
 
     @Synchronized
-    fun getAvailableLoanMinutes(): Int {
-        return (getAvailableLoanSeconds() / 60L).toInt()
-    }
+    fun getAvailableLoanMinutes(): Int = (getAvailableLoanSeconds() / 60L).toInt()
 
     @Synchronized
     fun addSecond(): Boolean {
@@ -168,6 +273,7 @@ class TimeQuotaManager(context: Context) {
             .putLong(KEY_USED, newUsed)
             .putLong(KEY_DEBT_OUT, newDebtOut)
             .apply()
+        saveBackupState(false)
         return true
     }
 
@@ -195,6 +301,7 @@ class TimeQuotaManager(context: Context) {
         prefs.edit()
             .putLong(KEY_LOAN_GRANTED, granted + requestedSeconds)
             .apply()
+        saveBackupState(true)
         return true
     }
 }

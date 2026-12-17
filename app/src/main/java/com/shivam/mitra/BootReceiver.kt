@@ -10,6 +10,7 @@ class BootReceiver : BroadcastReceiver() {
             MitraForegroundService.start(context)
             val manager = TimeQuotaManager(context)
             manager.ensureDailyRollover()
+            manager.flushBackup()
         }
     }
 }

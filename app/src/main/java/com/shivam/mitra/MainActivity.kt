@@ -1,15 +1,20 @@
 package com.shivam.mitra
 
+import android.Manifest
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.text.TextUtils
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
@@ -26,6 +31,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvWindowDescription: TextView
     private lateinit var tvAppState: TextView
     private lateinit var tvAccessibilityStatus: TextView
+    private lateinit var tvBackupStatus: TextView
     private lateinit var tvUsageSummary: TextView
     private lateinit var tvBaseRemaining: TextView
     private lateinit var tvLoanStatus: TextView
@@ -33,6 +39,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvLoanNote: TextView
     private lateinit var etLoanMinutes: EditText
     private lateinit var btnTakeLoan: Button
+    private lateinit var btnAccessibility: Button
+    private lateinit var btnStoragePermission: Button
     private lateinit var btnDeviceAdmin: Button
 
     private val refreshRunnable = object : Runnable {
@@ -55,6 +63,7 @@ class MainActivity : AppCompatActivity() {
         tvWindowDescription = findViewById(R.id.tvWindowDescription)
         tvAppState = findViewById(R.id.tvAppState)
         tvAccessibilityStatus = findViewById(R.id.tvAccessibilityStatus)
+        tvBackupStatus = findViewById(R.id.tvBackupStatus)
         tvUsageSummary = findViewById(R.id.tvUsageSummary)
         tvBaseRemaining = findViewById(R.id.tvBaseRemaining)
         tvLoanStatus = findViewById(R.id.tvLoanStatus)
@@ -62,13 +71,29 @@ class MainActivity : AppCompatActivity() {
         tvLoanNote = findViewById(R.id.tvLoanNote)
         etLoanMinutes = findViewById(R.id.etLoanMinutes)
         btnTakeLoan = findViewById(R.id.btnTakeLoan)
+        btnAccessibility = findViewById(R.id.btnAccessibility)
+        btnStoragePermission = findViewById(R.id.btnStoragePermission)
         btnDeviceAdmin = findViewById(R.id.btnDeviceAdmin)
 
-        val btnAccessibility = findViewById<Button>(R.id.btnAccessibility)
         val btnAppSettings = findViewById<Button>(R.id.btnAppSettings)
 
         btnAccessibility.setOnClickListener {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+
+        btnStoragePermission.setOnClickListener {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                try {
+                    val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                }
+            } else {
+                requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), 101)
+            }
         }
 
         btnAppSettings.setOnClickListener {
@@ -122,6 +147,29 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(refreshRunnable)
+        timeQuotaManager.flushBackup()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        timeQuotaManager.flushBackup()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        updateDashboard()
+    }
+
+    private fun isStorageBackupGranted(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        }
     }
 
     private fun updateDashboard() {
@@ -137,7 +185,18 @@ class MainActivity : AppCompatActivity() {
             "● Accessibility Service: OFF - Permission required"
         }
 
+        // Permission milne par Accessibility button gayab
+        btnAccessibility.visibility = if (enabled) View.GONE else View.VISIBLE
+
         tvAppState.text = if (enabled) "● Active" else "● Needs setup"
+
+        val storageOk = isStorageBackupGranted()
+        tvBackupStatus.text = if (storageOk) {
+            "● Anti-Clear Backup: ON (Documents/.mitra_state.dat)"
+        } else {
+            "● Anti-Clear Backup: OFF - Files access required"
+        }
+        btnStoragePermission.visibility = if (storageOk) View.GONE else View.VISIBLE
 
         val used = timeQuotaManager.getUsedTodaySeconds()
         val baseRemaining = timeQuotaManager.getBaseRemainingTodaySeconds()
@@ -151,7 +210,7 @@ class MainActivity : AppCompatActivity() {
         tvAvailableLoan.text = "Aaj aur loan: $availableLoanMin minutes (max 120)"
 
         tvLoanNote.text = if (timeQuotaManager.isActiveWindow()) {
-            "Loan window active hai (10 AM - 5 PM). Unused loan next day carry forward nahi hoga."
+            "Loan window active hai (10 AM - 5 PM). Unused loan next day carry forward nahi hoga. 10-5 ke beech Settings me Mitra ka Clear Data block rahega."
         } else {
             "Abhi Papa-Safe Window hai (5 PM - 10 AM). Loan available nahi hai. 10 AM ke baad window automatic open hogi."
         }
