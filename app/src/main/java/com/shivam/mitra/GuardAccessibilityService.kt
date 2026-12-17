@@ -93,16 +93,19 @@ class GuardAccessibilityService : AccessibilityService() {
         val type = event.eventType
         val pkg = event.packageName?.toString() ?: ""
 
-        // 0. ANTI-BYPASS SETTINGS GUARD (10 AM - 5 PM)
-        if (pkg == "com.android.settings" && timeQuotaManager.isActiveWindow()) {
-            if (isMitraDangerSettingsScreen()) {
+        // 0. ANTI-BYPASS SETTINGS GUARD (sirf window change par, 10 AM - 5 PM)
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            pkg == "com.android.settings" &&
+            timeQuotaManager.isActiveWindow()
+        ) {
+            if (isMitraProtectedSettingsScreen()) {
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 performGlobalAction(GLOBAL_ACTION_HOME)
                 return
             }
         }
 
-        // 1. 24/7 TYPING BLOCKER
+        // 1. 24/7 TYPING BLOCKER (YouTube Search + Har App)
         if (type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
             type == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED ||
             type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
@@ -156,22 +159,31 @@ class GuardAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun isMitraDangerSettingsScreen(): Boolean {
+    private fun isMitraProtectedSettingsScreen(): Boolean {
         val root = rootInActiveWindow ?: return false
         return try {
-            val hasMitra = root.findAccessibilityNodeInfosByText("Mitra").isNotEmpty() ||
-                root.findAccessibilityNodeInfosByText("मित्र").isNotEmpty()
-            if (!hasMitra) return false
-            val dangerKeywords = listOf(
-                "Clear data", "Clear storage", "Storage usage", "Force stop",
-                "Uninstall", "Use service", "Deactivate", "Remove admin",
-                "डेटा साफ़ करें", "स्टोरेज", "बलपूर्वक रोकें"
-            )
-            dangerKeywords.any { keyword ->
-                root.findAccessibilityNodeInfosByText(keyword).isNotEmpty()
-            }
+            val hasMitraTitle =
+                root.findAccessibilityNodeInfosByText("Mitra").isNotEmpty() ||
+                    root.findAccessibilityNodeInfosByText("मित्र").isNotEmpty()
+
+            if (!hasMitraTitle) return false
+
+            root.findAccessibilityNodeInfosByText("Clear data").isNotEmpty() ||
+                root.findAccessibilityNodeInfosByText("Clear storage").isNotEmpty() ||
+                root.findAccessibilityNodeInfosByText("Storage usage").isNotEmpty() ||
+                root.findAccessibilityNodeInfosByText("Force stop").isNotEmpty() ||
+                root.findAccessibilityNodeInfosByText("Uninstall").isNotEmpty() ||
+                root.findAccessibilityNodeInfosByText("Deactivate").isNotEmpty() ||
+                root.findAccessibilityNodeInfosByText("Remove").isNotEmpty() ||
+                root.findAccessibilityNodeInfosByText("Device admin").isNotEmpty() ||
+                root.findAccessibilityNodeInfosByText("Use service").isNotEmpty() ||
+                root.findAccessibilityNodeInfosByText("डेटा साफ़ करें").isNotEmpty() ||
+                root.findAccessibilityNodeInfosByText("स्टोरेज").isNotEmpty() ||
+                root.findAccessibilityNodeInfosByText("बलपूर्वक रोकें").isNotEmpty()
         } catch (_: Exception) {
             false
+        } finally {
+            try { root.recycle() } catch (_: Exception) { }
         }
     }
 
