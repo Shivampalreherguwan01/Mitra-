@@ -60,6 +60,10 @@ class LockActivity : AppCompatActivity() {
         tvLockMessage.text = "Aaj ka base + loan quota poora ho gaya. Loan lein (1-120 min) ya 5:00 PM tak wait karein."
 
         btnLockTakeLoan.setOnClickListener {
+            if (!timeQuotaManager.canTakeLoanNow()) {
+                Toast.makeText(this, "Pehle aaj ka base quota poora use karein", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             val text = etLoanMinutes.text.toString().trim()
             val minutes = text.toIntOrNull()
             if (minutes == null || minutes < 1 || minutes > TimeQuotaManager.MAX_SINGLE_LOAN_MINUTES) {

@@ -121,6 +121,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnTakeLoan.setOnClickListener {
+            if (!timeQuotaManager.canTakeLoanNow()) {
+                Toast.makeText(this, "Pehle aaj ka 60 min base quota poora use karein", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
             val text = etLoanMinutes.text.toString().trim()
             val minutes = text.toIntOrNull()
             if (minutes == null || minutes < 1 || minutes > TimeQuotaManager.MAX_SINGLE_LOAN_MINUTES) {
@@ -196,23 +200,28 @@ class MainActivity : AppCompatActivity() {
         btnStoragePermission.visibility = if (storageOk) View.GONE else View.VISIBLE
 
         val used = timeQuotaManager.getUsedTodaySeconds()
-        val baseRemaining = timeQuotaManager.getBaseRemainingTodaySeconds()
-        val loanRemaining = timeQuotaManager.getLoanRemainingTodaySeconds()
+        val baseLeft = timeQuotaManager.getBaseRemainingTodaySeconds()
+        val totalLeft = timeQuotaManager.getTotalAvailableQuotaLeftSeconds()
+        val loanRem = timeQuotaManager.getLoanRemainingTodaySeconds()
         val debt = timeQuotaManager.getDebtOutstandingSeconds()
         val availableLoanMin = timeQuotaManager.getAvailableLoanMinutes()
 
         tvUsageSummary.text = formatTime(used)
-        tvBaseRemaining.text = formatTime(baseRemaining)
-        tvLoanStatus.text = "Credit: ${formatTime(loanRemaining)} | Bakaya: ${formatTime(debt)}"
-        tvAvailableLoan.text = "Aaj aur loan: $availableLoanMin minutes (max 120)"
+        tvBaseRemaining.text = "${formatTime(totalLeft)} (Base: ${formatTime(baseLeft)})"
+        tvLoanStatus.text = "Loan Credit Left: ${formatTime(loanRem)} | Total Bakaya: ${formatTime(debt)}"
+        tvAvailableLoan.text = "Aaj aur loan: $availableLoanMin min (max 120)"
 
         tvLoanNote.text = if (timeQuotaManager.isActiveWindow()) {
-            "Loan window active hai (10 AM - 5 PM). Unused loan next day carry forward nahi hoga. 10-5 ke beech Settings me Mitra ka Clear Data / Deactivate block rahega."
+            if (timeQuotaManager.isBaseQuotaExhausted()) {
+                "Base quota khatam ho gaya hai. Ab aap loan le sakte hain (1-120 min). 5 PM par unused loan auto-settle ho jayega."
+            } else {
+                "Loan tabhi milega jab aaj ka 60 min base quota poora khatam ho jaye. 5 PM par unused loan auto-settle hoga."
+            }
         } else {
             "Abhi Papa-Safe Window hai (5 PM - 10 AM). Loan available nahi hai. 10 AM ke baad window automatic open hogi."
         }
 
-        btnTakeLoan.isEnabled = timeQuotaManager.isActiveWindow() && availableLoanMin >= 1
+        btnTakeLoan.isEnabled = timeQuotaManager.canTakeLoanNow() && availableLoanMin >= 1
 
         val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         val adminComponent = ComponentName(this, MitraDeviceAdminReceiver::class.java)

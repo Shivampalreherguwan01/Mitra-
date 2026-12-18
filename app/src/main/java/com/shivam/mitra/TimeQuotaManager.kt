@@ -23,6 +23,7 @@ class TimeQuotaManager(context: Context) {
         private const val KEY_BASE_TODAY = "base_today"
         private const val KEY_LOAN_GRANTED = "loan_granted_today"
         private const val KEY_DEBT_OUT = "debt_outstanding"
+        private const val KEY_SETTLED_DATE = "settled_date"
 
         const val DAILY_BASE_SECONDS = 3600L
         const val MAX_DEBT_SECONDS = 7200L
@@ -79,13 +80,14 @@ class TimeQuotaManager(context: Context) {
             val file = getBackupFile() ?: return
             if (!file.exists()) return
             val parts = file.readText().trim().split("|")
-            if (parts.size != 5) return
+            if (parts.size != 5 && parts.size != 6) return
 
             val bDate = parts[0]
             val bUsed = parts[1].toLongOrNull() ?: 0L
             val bBase = parts[2].toLongOrNull() ?: DAILY_BASE_SECONDS
             val bLoan = parts[3].toLongOrNull() ?: 0L
             val bDebt = parts[4].toLongOrNull() ?: 0L
+            val bSettled = if (parts.size == 6) parts[5] else ""
 
             if (bDate.isNotEmpty() && (bUsed > currentUsed || bDebt > currentDebt || bLoan > currentLoan || currentDate.isEmpty())) {
                 prefs.edit()
@@ -94,6 +96,7 @@ class TimeQuotaManager(context: Context) {
                     .putLong(KEY_BASE_TODAY, bBase)
                     .putLong(KEY_LOAN_GRANTED, bLoan)
                     .putLong(KEY_DEBT_OUT, bDebt)
+                    .putString(KEY_SETTLED_DATE, bSettled)
                     .apply()
             }
         } catch (_: Exception) {
@@ -112,7 +115,8 @@ class TimeQuotaManager(context: Context) {
             val b = prefs.getLong(KEY_BASE_TODAY, DAILY_BASE_SECONDS)
             val l = prefs.getLong(KEY_LOAN_GRANTED, 0L)
             val debt = prefs.getLong(KEY_DEBT_OUT, 0L)
-            file.writeText("$d|$u|$b|$l|$debt")
+            val settled = prefs.getString(KEY_SETTLED_DATE, "") ?: ""
+            file.writeText("$d|$u|$b|$l|$debt|$settled")
         } catch (_: Exception) {
         }
     }
@@ -152,11 +156,46 @@ class TimeQuotaManager(context: Context) {
     }
 
     @Synchronized
+    private fun settleUnusedLoanAtFivePmIfNeeded(dateKey: String) {
+        if ((prefs.getString(KEY_SETTLED_DATE, "") ?: "") == dateKey) return
+        if ((prefs.getString(KEY_DATE, "") ?: "") != dateKey) return
+
+        val base = prefs.getLong(KEY_BASE_TODAY, DAILY_BASE_SECONDS)
+        val granted = prefs.getLong(KEY_LOAN_GRANTED, 0L)
+        val used = prefs.getLong(KEY_USED, 0L)
+        val debt = prefs.getLong(KEY_DEBT_OUT, 0L)
+
+        val loanUsed = (used - base).coerceAtLeast(0L).coerceAtMost(granted)
+        val unusedLoan = (granted - loanUsed).coerceAtLeast(0L)
+        val newDebt = (debt - unusedLoan).coerceAtLeast(0L)
+
+        prefs.edit()
+            .putLong(KEY_DEBT_OUT, newDebt)
+            .putString(KEY_SETTLED_DATE, dateKey)
+            .apply()
+        saveBackupState(true)
+    }
+
+    @Synchronized
     fun ensureDailyRollover() {
         restoreFromBackupIfCleared()
         val today = todayString()
         val savedDate = prefs.getString(KEY_DATE, "") ?: ""
-        if (savedDate == today) return
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+
+        // Agar same day hai aur 5 PM ya uske baad hai, to aaj ka unused loan settle karo
+        if (savedDate == today) {
+            if (hour >= 17) {
+                settleUnusedLoanAtFivePmIfNeeded(today)
+            }
+            return
+        }
+
+        // Agar purane din ka unsettled loan hai (phone 5PM par off tha), use pehle settle karo
+        if (savedDate.isNotEmpty()) {
+            settleUnusedLoanAtFivePmIfNeeded(savedDate)
+        }
+
         if (!isActiveWindow()) return
 
         val previousDebtOut = prefs.getLong(KEY_DEBT_OUT, 0L)
@@ -168,6 +207,7 @@ class TimeQuotaManager(context: Context) {
                 .putLong(KEY_BASE_TODAY, DAILY_BASE_SECONDS)
                 .putLong(KEY_LOAN_GRANTED, 0L)
                 .putLong(KEY_DEBT_OUT, 0L)
+                .putString(KEY_SETTLED_DATE, "")
                 .apply()
             saveBackupState(true)
             return
@@ -186,6 +226,7 @@ class TimeQuotaManager(context: Context) {
             .putLong(KEY_BASE_TODAY, newBaseToday)
             .putLong(KEY_LOAN_GRANTED, 0L)
             .putLong(KEY_DEBT_OUT, newDebtStart)
+            .putString(KEY_SETTLED_DATE, "")
             .apply()
         saveBackupState(true)
     }
@@ -218,6 +259,11 @@ class TimeQuotaManager(context: Context) {
 
     @Synchronized
     fun getLoanRemainingTodaySeconds(): Long {
+        ensureDailyRollover()
+        val today = todayString()
+        if ((prefs.getString(KEY_SETTLED_DATE, "") ?: "") == today) {
+            return 0L
+        }
         val granted = getLoanGrantedTodaySeconds()
         val loanUsed = getLoanUsedTodaySeconds()
         return (granted - loanUsed).coerceAtLeast(0L)
@@ -237,12 +283,24 @@ class TimeQuotaManager(context: Context) {
     }
 
     @Synchronized
+    fun getTotalAvailableQuotaLeftSeconds(): Long {
+        val base = getBaseTodaySeconds()
+        val granted = getLoanGrantedTodaySeconds()
+        val used = getUsedTodaySeconds()
+        return ((base + granted) - used).coerceAtLeast(0L)
+    }
+
+    @Synchronized
+    fun isBaseQuotaExhausted(): Boolean = getBaseRemainingTodaySeconds() <= 0L
+
+    @Synchronized
+    fun canTakeLoanNow(): Boolean = isActiveWindow() && isBaseQuotaExhausted()
+
+    @Synchronized
     fun getAvailableLoanSeconds(): Long {
         ensureDailyRollover()
         val debtOut = getDebtOutstandingSeconds()
-        val loanRemaining = getLoanRemainingTodaySeconds()
-        val potentialDebt = debtOut + loanRemaining
-        return (MAX_DEBT_SECONDS - potentialDebt).coerceAtLeast(0L)
+        return (MAX_DEBT_SECONDS - debtOut).coerceAtLeast(0L)
     }
 
     @Synchronized
@@ -256,22 +314,12 @@ class TimeQuotaManager(context: Context) {
         val base = getBaseTodaySeconds()
         val used = getUsedTodaySeconds()
         val granted = getLoanGrantedTodaySeconds()
-        val debtOut = getDebtOutstandingSeconds()
 
         if (used >= base + granted) return false
 
         val newUsed = used + 1L
-        var newDebtOut = debtOut
-
-        val loanUsedBefore = (used - base).coerceAtLeast(0L).coerceAtMost(granted)
-        val loanUsedAfter = (newUsed - base).coerceAtLeast(0L).coerceAtMost(granted)
-        if (loanUsedAfter > loanUsedBefore) {
-            newDebtOut += (loanUsedAfter - loanUsedBefore)
-        }
-
         prefs.edit()
             .putLong(KEY_USED, newUsed)
-            .putLong(KEY_DEBT_OUT, newDebtOut)
             .apply()
         saveBackupState(false)
         return true
@@ -290,7 +338,7 @@ class TimeQuotaManager(context: Context) {
     @Synchronized
     fun requestLoan(minutes: Int): Boolean {
         ensureDailyRollover()
-        if (!isActiveWindow()) return false
+        if (!canTakeLoanNow()) return false
         if (minutes < 1 || minutes > MAX_SINGLE_LOAN_MINUTES) return false
 
         val requestedSeconds = minutes * 60L
@@ -298,8 +346,11 @@ class TimeQuotaManager(context: Context) {
         if (requestedSeconds > available) return false
 
         val granted = getLoanGrantedTodaySeconds()
+        val debt = getDebtOutstandingSeconds()
+
         prefs.edit()
             .putLong(KEY_LOAN_GRANTED, granted + requestedSeconds)
+            .putLong(KEY_DEBT_OUT, debt + requestedSeconds)
             .apply()
         saveBackupState(true)
         return true
