@@ -127,8 +127,7 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Loan 1 se 120 minutes ke beech daalein", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            val success = timeQuotaManager.requestLoan(minutes)
-            if (success) {
+            if (timeQuotaManager.requestLoan(minutes)) {
                 etLoanMinutes.setText("")
                 Toast.makeText(this, "$minutes minute loan mil gaya", Toast.LENGTH_SHORT).show()
                 updateDashboard()
@@ -186,7 +185,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         btnAccessibility.visibility = if (enabled) View.GONE else View.VISIBLE
-
         tvAppState.text = if (enabled) "● Active" else "● Needs setup"
 
         val storageOk = isStorageBackupGranted()
@@ -209,7 +207,7 @@ class MainActivity : AppCompatActivity() {
         tvAvailableLoan.text = "Aaj aur loan: $availableLoanMin minutes (max 120)"
 
         tvLoanNote.text = if (timeQuotaManager.isActiveWindow()) {
-            "Loan window active hai (10 AM - 5 PM). Unused loan next day carry forward nahi hoga. 10-5 ke beech Settings me Mitra ka Clear Data block rahega."
+            "Loan window active hai (10 AM - 5 PM). Unused loan next day carry forward nahi hoga. 10-5 ke beech Settings me Mitra ka Clear Data / Deactivate block rahega."
         } else {
             "Abhi Papa-Safe Window hai (5 PM - 10 AM). Loan available nahi hai. 10 AM ke baad window automatic open hogi."
         }
@@ -219,11 +217,7 @@ class MainActivity : AppCompatActivity() {
         val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
         val adminComponent = ComponentName(this, MitraDeviceAdminReceiver::class.java)
         val isAdmin = dpm.isAdminActive(adminComponent)
-        btnDeviceAdmin.text = if (isAdmin) {
-            "DEVICE ADMIN: ON ✓"
-        } else {
-            "DEVICE ADMIN: OFF (Tap to Enable)"
-        }
+        btnDeviceAdmin.text = if (isAdmin) "DEVICE ADMIN: ON ✓" else "DEVICE ADMIN: OFF (Tap to Enable)"
     }
 
     private fun formatTime(seconds: Long): String {
@@ -243,9 +237,7 @@ class MainActivity : AppCompatActivity() {
         splitter.setString(enabledServices)
         while (splitter.hasNext()) {
             val component = splitter.next()
-            if (component.equals(expected, ignoreCase = true)) {
-                return true
-            }
+            if (component.equals(expected, ignoreCase = true)) return true
         }
         return false
     }

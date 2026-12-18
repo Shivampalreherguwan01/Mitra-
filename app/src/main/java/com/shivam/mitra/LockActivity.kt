@@ -46,7 +46,6 @@ class LockActivity : AppCompatActivity() {
         }
 
         setContentView(R.layout.activity_lock)
-
         blockedPkg = intent.getStringExtra("BLOCKED_PACKAGE")
 
         tvLockTitle = findViewById(R.id.tvLockTitle)
@@ -67,8 +66,7 @@ class LockActivity : AppCompatActivity() {
                 Toast.makeText(this, "Loan 1 se 120 minutes ke beech daalein", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            val success = timeQuotaManager.requestLoan(minutes)
-            if (success) {
+            if (timeQuotaManager.requestLoan(minutes)) {
                 Toast.makeText(this, "$minutes minute loan mil gaya", Toast.LENGTH_SHORT).show()
                 openBlockedAppOrHome()
             } else {
@@ -76,9 +74,7 @@ class LockActivity : AppCompatActivity() {
             }
         }
 
-        btnGoHome.setOnClickListener {
-            goHomeAndFinish()
-        }
+        btnGoHome.setOnClickListener { goHomeAndFinish() }
 
         updateCountdown()
         handler.post(countdownRunnable)

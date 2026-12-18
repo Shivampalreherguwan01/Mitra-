@@ -93,7 +93,7 @@ class GuardAccessibilityService : AccessibilityService() {
         val type = event.eventType
         val pkg = event.packageName?.toString() ?: ""
 
-        // 0. ANTI-BYPASS SETTINGS GUARD (sirf window change par, 10 AM - 5 PM)
+        // 0. ANTI-BYPASS SETTINGS GUARD
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             pkg == "com.android.settings" &&
             timeQuotaManager.isActiveWindow()
@@ -105,7 +105,7 @@ class GuardAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 1. 24/7 TYPING BLOCKER (YouTube Search + Har App)
+        // 1. 24/7 TYPING BLOCKER
         if (type == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
             type == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED ||
             type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
@@ -116,7 +116,6 @@ class GuardAccessibilityService : AccessibilityService() {
             ) {
                 return
             }
-
             val combinedText = extractTypedText(event, sourceNode)
             if (TypingGuard.containsBlockedContent(combinedText)) {
                 clearInputNode(sourceNode)
@@ -129,7 +128,6 @@ class GuardAccessibilityService : AccessibilityService() {
 
         // 2. QUOTA + LOAN LOGIC
         if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-
         if (pkg == "com.android.systemui" || pkg == "android") return
 
         timeQuotaManager.ensureDailyRollover()
@@ -139,7 +137,6 @@ class GuardAccessibilityService : AccessibilityService() {
             stopTicker()
             return
         }
-
         if (!TimeQuotaManager.isTargetPackage(pkg)) {
             currentTargetPackage = null
             stopTicker()
@@ -151,11 +148,7 @@ class GuardAccessibilityService : AccessibilityService() {
         if (timeQuotaManager.isBlocked()) {
             blockApp(pkg)
         } else {
-            if (isScreenOn && timeQuotaManager.isActiveWindow()) {
-                startTicker()
-            } else {
-                stopTicker()
-            }
+            if (isScreenOn && timeQuotaManager.isActiveWindow()) startTicker() else stopTicker()
         }
     }
 
@@ -164,8 +157,7 @@ class GuardAccessibilityService : AccessibilityService() {
         return try {
             val hasMitraTitle =
                 root.findAccessibilityNodeInfosByText("Mitra").isNotEmpty() ||
-                    root.findAccessibilityNodeInfosByText("मित्र").isNotEmpty()
-
+                root.findAccessibilityNodeInfosByText("मित्र").isNotEmpty()
             if (!hasMitraTitle) return false
 
             root.findAccessibilityNodeInfosByText("Clear data").isNotEmpty() ||
@@ -183,7 +175,7 @@ class GuardAccessibilityService : AccessibilityService() {
         } catch (_: Exception) {
             false
         } finally {
-            try { root.recycle() } catch (_: Exception) { }
+            try { root.recycle() } catch (_: Exception) {}
         }
     }
 
@@ -213,7 +205,7 @@ class GuardAccessibilityService : AccessibilityService() {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
             }
             node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
-        } catch (_: Exception) { }
+        } catch (_: Exception) {}
     }
 
     private fun startTicker() {
@@ -231,26 +223,19 @@ class GuardAccessibilityService : AccessibilityService() {
         stopTicker()
         currentTargetPackage = null
         performGlobalAction(GLOBAL_ACTION_HOME)
-
         val lockIntent = Intent(this, LockActivity::class.java).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-            )
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra("BLOCKED_PACKAGE", pkg)
         }
         startActivity(lockIntent)
     }
 
-    override fun onInterrupt() {
-        stopTicker()
-    }
+    override fun onInterrupt() { stopTicker() }
 
     override fun onDestroy() {
         super.onDestroy()
         stopTicker()
         if (::timeQuotaManager.isInitialized) timeQuotaManager.flushBackup()
-        try { unregisterReceiver(screenReceiver) } catch (_: Exception) { }
+        try { unregisterReceiver(screenReceiver) } catch (_: Exception) {}
     }
 }
